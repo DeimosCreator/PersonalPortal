@@ -40,32 +40,54 @@ public interface IRssNewsProvider
     Task<NewsFetchBatch> GetNewsAsync(bool forceRefresh = false, CancellationToken ct = default);
 }
 
-public partial class RssNewsProvider(
+public class RssNewsProvider(
     IHttpClientFactory httpClientFactory,
     IMemoryCache cache,
     ILogger<RssNewsProvider> logger) : IRssNewsProvider
 {
-    private const string CacheKey = "rss_news_batch_v1";
+    private const string CacheKey = "rss_news_batch_v2";
+
+    private static readonly Regex HtmlTagRegex = new("<.*?>", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
+    private static readonly Regex TokenRegex = new(@"[\p{L}\p{N}+]{2,}", RegexOptions.Compiled);
 
     private static readonly RssSourceDefinition[] Sources =
     [
         new("Habr", "https://habr.com/ru/rss/articles/?fl=ru", "Технологии"),
         new("N+1", "https://nplus1.ru/rss", "Наука"),
-        new("Lenta.ru", "https://lenta.ru/rss", "Финансы"),
-        new("ТАСС", "https://tass.ru/rss/v2.xml", "Финансы"),
+        new("Lenta.ru", "https://lenta.ru/rss", "Общее"),
+        new("ТАСС", "https://tass.ru/rss/v2.xml", "Общее"),
         new("BBC Tech", "https://feeds.bbci.co.uk/news/technology/rss.xml", "Технологии")
     ];
 
-    private static readonly (string Category, string[] Keywords)[] CategoryRules =
+    private sealed record CategoryRule(string Category, string[] ExactWords, string[] Prefixes);
+
+    private static readonly CategoryRule[] CategoryRules =
     [
-        ("Космос", ["космос", "космич", "луна", "марс", "телескоп", "ракет", "орбит", "спутник", "астроном", "галактик", "мкс", "nasa", "spacex", "роскосмос"]),
-        ("Игры", ["игр", "гейм", "steam", "playstation", "xbox", "nintendo", "rpg", "киберспорт", "unity", "unreal", "инди", "геймплей", "game"]),
-        ("Технологии", ["технолог", "нейросет", "ии", "ai", "алгоритм", "программ", "разработ", "софт", "кибер", "сервер", "код", "python", "linux", "apple", "google", "openai", "смартфон", "чип", "tech", "software"]),
-        ("Наука", ["наук", "научн", "учен", "физик", "биолог", "хими", "исследован", "археолог", "квантов", "днк", "мозг", "эволюц", "science"]),
-        ("Здоровье", ["здоров", "медицин", "врач", "диет", "сон", "витамин", "лекарств", "болезн", "иммун", "психолог", "питан", "health"]),
-        ("Финансы", ["финанс", "эконом", "банк", "рубл", "доллар", "инвест", "акци", "рынок", "нефт", "инфляц", "бизнес", "бюджет", "налог", "крипто", "ставк", "цб"]),
-        ("Кино и музыка", ["кино", "фильм", "сериал", "актер", "режиссер", "музык", "альбом", "концерт", "театр", "фестивал", "премьер", "оскар", "трек"]),
-        ("Спорт", ["спорт", "футбол", "хоккей", "теннис", "матч", "чемпион", "олимпи", "турнир", "гол", "тренер", "лига", "кхл", "рпл", "формула"])
+        new("Космос",
+            ["мкс", "nasa", "spacex", "роскосмос", "луна", "марс"],
+            ["космос", "космич", "телескоп", "ракет", "орбит", "спутник", "астроном", "галактик", "экзопланет"]),
+        new("Игры",
+            ["игры", "игра", "steam", "playstation", "xbox", "nintendo", "rpg", "unity", "unreal", "game", "games"],
+            ["гейм", "киберспорт", "инди", "игров"]),
+        new("Технологии",
+            ["ии", "ai", "openai", "apple", "google", "linux", "python", "dotnet", "c#", "tech", "it", "код"],
+            ["технолог", "нейросет", "алгоритм", "программ", "разработ", "кибер", "сервер", "смартфон", "процессор", "software", "робот", "гаджет"]),
+        new("Наука",
+            ["днк", "мозг", "science", "ран"],
+            ["наук", "научн", "учен", "физик", "биолог", "хими", "исследован", "археолог", "квантов", "эволюц", "эксперим"]),
+        new("Здоровье",
+            ["сон", "зож", "health", "воз"],
+            ["здоров", "медицин", "врач", "диет", "витамин", "лекарств", "болезн", "иммун", "психолог", "питан", "клиник"]),
+        new("Финансы",
+            ["цб", "мвф", "курс", "ввп", "ipo"],
+            ["финанс", "эконом", "банк", "рубл", "доллар", "инвест", "акци", "рынок", "нефт", "инфляц", "бизнес", "бюджет", "налог", "крипто", "ставк"]),
+        new("Кино и музыка",
+            ["кино", "фильм", "театр", "оскар", "трек"],
+            ["сериал", "актер", "актёр", "режиссер", "режиссёр", "музык", "альбом", "концерт", "фестивал", "премьер"]),
+        new("Спорт",
+            ["спорт", "матч", "гол", "кхл", "рпл", "нхл", "нба", "уефа", "фифа"],
+            ["футбол", "хоккей", "теннис", "чемпион", "олимпи", "турнир", "тренер", "лига", "сборн"])
     ];
 
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
@@ -96,7 +118,6 @@ public partial class RssNewsProvider(
         var statuses = results.Select(r => r.Status).ToList();
         var batch = new NewsFetchBatch(articles, statuses, DateTime.UtcNow);
 
-        // Кэшируем на 5 минут, только если удалось загрузить хотя бы одну новость
         if (articles.Count > 0)
         {
             cache.Set(CacheKey, batch, TimeSpan.FromMinutes(5));
@@ -186,17 +207,28 @@ public partial class RssNewsProvider(
 
     private static string ClassifyCategory(string text, string fallbackCategory)
     {
-        var lower = text.ToLowerInvariant();
+        var tokens = TokenRegex
+            .Matches(text.ToLowerInvariant())
+            .Select(m => m.Value)
+            .ToList();
+
+        if (tokens.Count == 0)
+            return fallbackCategory;
+
+        var tokenSet = new HashSet<string>(tokens, StringComparer.Ordinal);
         var bestCategory = fallbackCategory;
         var bestHits = 0;
 
-        foreach (var (category, keywords) in CategoryRules)
+        foreach (var rule in CategoryRules)
         {
-            var hits = keywords.Count(k => lower.Contains(k, StringComparison.Ordinal));
+            var exactHits = rule.ExactWords.Count(w => tokenSet.Contains(w));
+            var prefixHits = rule.Prefixes.Count(p => tokens.Any(t => t.StartsWith(p, StringComparison.Ordinal)));
+            var hits = exactHits + prefixHits;
+
             if (hits > bestHits)
             {
                 bestHits = hits;
-                bestCategory = category;
+                bestCategory = rule.Category;
             }
         }
 
@@ -209,7 +241,7 @@ public partial class RssNewsProvider(
             .Select(t => t.Trim().ToLowerInvariant())
             .Where(t => t.Length is >= 3 and <= 24);
 
-        var titleTokens = WordRegex()
+        var titleTokens = TokenRegex
             .Matches(title.ToLowerInvariant())
             .Select(m => m.Value)
             .Where(w => w.Length >= 4 && !StopWords.Contains(w));
@@ -227,8 +259,8 @@ public partial class RssNewsProvider(
             return string.Empty;
 
         var decoded = WebUtility.HtmlDecode(input);
-        var withoutHtml = HtmlTagRegex().Replace(decoded, " ");
-        return WhitespaceRegex().Replace(withoutHtml, " ").Trim();
+        var withoutHtml = HtmlTagRegex.Replace(decoded, " ");
+        return WhitespaceRegex.Replace(withoutHtml, " ").Trim();
     }
 
     private static string Truncate(string value, int maxLength)
@@ -244,13 +276,4 @@ public partial class RssNewsProvider(
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(url.Trim()));
         return Convert.ToHexString(hash)[..24].ToLowerInvariant();
     }
-
-    [GeneratedRegex("<.*?>", RegexOptions.Singleline)]
-    private static partial Regex HtmlTagRegex();
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex WhitespaceRegex();
-
-    [GeneratedRegex(@"[\p{L}\p{N}]{4,}")]
-    private static partial Regex WordRegex();
 }
