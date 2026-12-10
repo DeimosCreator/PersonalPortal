@@ -8,6 +8,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<Habit> Habits => Set<Habit>();
     public DbSet<HabitCompletion> HabitCompletions => Set<HabitCompletion>();
+    public DbSet<DailyTarotDraw> DailyTarotDraws => Set<DailyTarotDraw>();
+    public DbSet<DiceRollLog> DiceRollLogs => Set<DiceRollLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +39,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<HabitCompletion>(entity =>
         {
             entity.HasIndex(c => new { c.HabitId, c.CompletedDate }).IsUnique();
+        });
+
+        modelBuilder.Entity<DailyTarotDraw>(entity =>
+        {
+            entity.HasIndex(t => new { t.ProfileKey, t.Date }).IsUnique();
+            entity.Property(t => t.ProfileKey).HasMaxLength(100);
+            entity.Property(t => t.CardId).HasMaxLength(50);
+            entity.Property(t => t.CardName).HasMaxLength(100);
+            entity.Property(t => t.ArcanaNumber).HasMaxLength(20);
+            entity.Property(t => t.Meaning).HasMaxLength(500);
+            entity.Property(t => t.Advice).HasMaxLength(300);
+        });
+
+        modelBuilder.Entity<DiceRollLog>(entity =>
+        {
+            entity.HasIndex(d => new { d.ProfileKey, d.Date });
+            entity.Property(d => d.ProfileKey).HasMaxLength(100);
+            entity.Property(d => d.Interpretation).HasMaxLength(200);
         });
     }
 }

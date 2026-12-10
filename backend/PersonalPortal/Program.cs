@@ -25,6 +25,7 @@ builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient();
 
 builder.Services.AddSingleton<IZodiacService, ZodiacService>();
+builder.Services.AddSingleton<IDailyContentService, DailyContentService>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
