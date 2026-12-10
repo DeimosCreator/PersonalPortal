@@ -26,6 +26,8 @@ builder.Services.AddHttpClient();
 
 builder.Services.AddSingleton<IZodiacService, ZodiacService>();
 builder.Services.AddSingleton<IDailyContentService, DailyContentService>();
+builder.Services.AddSingleton<IRssNewsProvider, RssNewsProvider>();
+builder.Services.AddSingleton<INewsScoringService, NewsScoringService>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();

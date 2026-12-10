@@ -181,6 +181,108 @@ namespace PersonalPortal.Migrations
                     b.ToTable("HabitCompletions");
                 });
 
+            modelBuilder.Entity("PersonalPortal.Models.Entities.NewsAdaptationState", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CategoryAdjustments")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("InterestMatchWeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("KeywordAdjustments")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("NegativeFeedbackCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PositiveFeedbackCount")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("ProfileAffinityWeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("ProfileKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<double>("RecencyWeight")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("SourceAdjustments")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileKey")
+                        .IsUnique();
+
+                    b.ToTable("NewsAdaptationStates");
+                });
+
+            modelBuilder.Entity("PersonalPortal.Models.Entities.NewsFeedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ArticleId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<List<string>>("Keywords")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("ProfileKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Reaction")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileKey", "ArticleId")
+                        .IsUnique();
+
+                    b.ToTable("NewsFeedbacks");
+                });
+
             modelBuilder.Entity("PersonalPortal.Models.Entities.UserProfile", b =>
                 {
                     b.Property<int>("Id")
